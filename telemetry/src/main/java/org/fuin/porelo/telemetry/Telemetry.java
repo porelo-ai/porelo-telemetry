@@ -1,10 +1,12 @@
 package org.fuin.porelo.telemetry;
 
 import java.io.PrintStream;
+import java.net.URI;
 import java.util.Map;
 import org.fuin.porelo.contracts.http.ClientTracer;
 import org.fuin.porelo.contracts.http.ContractRoutes;
 import org.fuin.porelo.forge.http.HttpObserver;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Records the spans, measures and log lines of one process and sends them to a collector.
@@ -70,6 +72,19 @@ public interface Telemetry extends AutoCloseable {
             String name, String version, Map<String, String> environment, PrintStream lines) {
         return Quiet.ask(
                 () -> Recording.process(name, version, environment, lines), new Unrecorded(lines));
+    }
+
+    /**
+     * Gives the address a program with these settings sends to, for one that hands them on or lets
+     * another program reach that address. It asks nobody whether a collector answers there.
+     *
+     * @param environment The settings.
+     * @return The address, or {@code null} when telemetry is off or the address given is refused; a
+     *     refused one may hold a secret and is neither repeated nor handed on.
+     */
+    static @Nullable URI collector(Map<String, String> environment) {
+        final Settings settings = Settings.of(environment);
+        return settings.off() ? null : settings.collector();
     }
 
     /**

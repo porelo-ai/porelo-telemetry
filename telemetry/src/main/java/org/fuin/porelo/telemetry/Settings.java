@@ -52,6 +52,7 @@ record Settings(boolean off, boolean on, @Nullable URI collector) {
                 uri.getScheme() != null
                         && Set.of("http", "https").contains(uri.getScheme())
                         && uri.getHost() != null
+                        && uri.getPort() != 0
                         && uri.getPort() <= 65535
                         && uri.getRawUserInfo() == null
                         && uri.getRawQuery() == null

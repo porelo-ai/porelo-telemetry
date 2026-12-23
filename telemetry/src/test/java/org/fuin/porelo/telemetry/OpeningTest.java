@@ -198,4 +198,28 @@ class OpeningTest {
             return measures;
         }
     }
+
+    @Test
+    void theCollectorToldIsTheOneSentToAndNoneWhenOffOrRefused() {
+        assertThat(Telemetry.collector(Map.of())).hasToString("http://127.0.0.1:4318");
+        assertThat(Telemetry.collector(Map.of(Settings.ENDPOINT, " https://example.org:4318/ ")))
+                .hasToString("https://example.org:4318");
+        assertThat(Telemetry.collector(Map.of(Settings.DISABLED, "true"))).as("off").isNull();
+        assertThat(
+                        java.util.stream.Stream.of(
+                                        "http://marker-value@example.org",
+                                        "http://example.org?key=marker-value",
+                                        "http://example.org#marker-value",
+                                        "ftp://example.org",
+                                        "example.org:4318",
+                                        "http://example.org:0",
+                                        "http://example.org:70000")
+                                .filter(
+                                        address ->
+                                                Telemetry.collector(
+                                                                Map.of(Settings.ENDPOINT, address))
+                                                        != null))
+                .as("addresses told that no telemetry is sent to")
+                .isEmpty();
+    }
 }

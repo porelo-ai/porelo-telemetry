@@ -14,6 +14,8 @@ A program hands its environment to `Telemetry.service` or `Telemetry.process`. T
 
 - `/v1/traces`, `/v1/metrics` and `/v1/logs` are put behind the address.
 - An address with a user, a query or a fragment is refused with one line, and telemetry stays off.
+- `Telemetry.collector` tells the address used, or none when telemetry is off or the address is refused; a program that
+  starts others asks it before it hands the address on.
 - No header can be set, so a collector that asks for a key cannot be used directly.
 - A proxy set for the JVM is not used.
 
