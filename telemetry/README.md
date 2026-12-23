@@ -1,8 +1,11 @@
 # telemetry
 
-The library `org.fuin.porelo:porelo-telemetry`. It holds the closed list of the attribute keys a span, a measure or a
-log line may carry; it records and sends nothing.
+The library `org.fuin.porelo:porelo-telemetry`. It records the spans, measures and log lines of a Java program and
+sends them to an OpenTelemetry Collector. It is no Java agent and configures nothing by itself.
 
 - `AttributeKeys.ALL` is the list, held as constants and never read from a file.
-- It must never depend on anything of Porelo; at run time it brings only JSpecify.
+- `Telemetry` opens it for a service or a short process; `TelemetryInMemory` keeps the same in memory for a test.
+- It must never depend on anything of Porelo but `porelo-forge-http` and `porelo-contracts-http`, whose hooks it fills.
+- No type of OpenTelemetry stands in a public signature.
+- The settings and what never leaves are on [its page](../doc/telemetry.md).
 - `AttributeKeysTest` holds the list to its agreed copy in the test resources, on the JVM and in a native image.

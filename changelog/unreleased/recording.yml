@@ -1,0 +1,2 @@
+title: Record spans, measures and log lines of a Java program and send them to an OpenTelemetry Collector while one answers.
+type: added

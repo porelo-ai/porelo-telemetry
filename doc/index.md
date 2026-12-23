@@ -6,14 +6,21 @@
 The shared telemetry of Porelo's Java programs, as one library.
 
 - **One closed list of keys**: it names every attribute a span, a measure or a log line may carry.
-- **Nothing is sent**: the library records nothing and opens no connection.
+- **Sent only to a collector**: the one on the same machine, or the one a person sets. With none running, nothing is
+  sent.
+- **Never in the way**: no failure reaches the program, and its end takes 500 ms at most.
 
-Asking whether a key may be carried:
+A command that records its work:
 
 ```java
-AttributeKeys.ALL.contains("http.route"); // true
-AttributeKeys.ALL.contains("url.full");   // false
+try (Telemetry telemetry = Telemetry.process("example", "1.0", System.getenv());
+        Span span = telemetry.span("task list").start()) {
+    span.put("porelo.command", "task list");
+    telemetry.logger("tasks").line("3 tasks found");
+}
 ```
+
+In detail: [each setting, what is recorded and what never leaves](telemetry.md).
 
 ## How to install it
 
@@ -37,9 +44,11 @@ The library is a Maven dependency. No release is published; each change of the c
 </dependency>
 ```
 
-It needs Java 25 and brings only JSpecify with it.
+It needs Java 25. It brings the OpenTelemetry SDK, JSpecify, `porelo-forge-http` and `porelo-contracts-http` with it.
 
 ## A short technical overview
 
+- The OpenTelemetry SDK is set up by hand and sends with the JDK's own HTTP client; none of its types stands in a
+  public signature.
 - The list is held as constants in the class `AttributeKeys`, and a test holds it to its agreed copy.
 - What holds and why is in the [decisions](decisions.md).

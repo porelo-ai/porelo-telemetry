@@ -53,7 +53,7 @@ jobs:
               uses: ./.github/actions/pinned-jdk
 
             # validate runs check-actions, check-shared, check-citations, check-readmes, check-doc-site and
-            # check-fetches, and refuses a dependency on anything of Porelo.
+            # check-fetches, and refuses a dependency on a part of Porelo that may use the library.
             - name: Build, unit tests and the shared checks
               if: env.PUBLISH_ONLY != 'true'
               run: ./mvnw -B -U -s settings.xml verify
@@ -61,7 +61,7 @@ jobs:
             # In an image that has no metadata but the module's own.
             - name: The library in a native image
               if: env.PUBLISH_ONLY != 'true'
-              run: ./mvnw -B -s settings.xml -pl telemetry -am -Pnative -Dtest=AttributeKeysTest -Dsurefire.failIfNoSpecifiedTests=false test
+              run: ./mvnw -B -s settings.xml -pl telemetry -am -Pnative -Dtest=AttributeKeysTest,OneTraceTest,CloseTest -Dsurefire.failIfNoSpecifiedTests=false test
 
             # A direct push to main never meets the pull request's check, so the push's own range is read here, by the
             # rule this commit carries. A tag checks the commit it names alone, a first commit too. The push that creates main names no start (all

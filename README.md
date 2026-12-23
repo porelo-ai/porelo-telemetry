@@ -4,10 +4,12 @@
 
 > **Crazy chicken - just hatched.** Interfaces, formats and even the purpose may change any day. Use it only to try ideas, never to build on.
 
-`porelo-telemetry` is the shared telemetry of Porelo's Java programs, one library. It holds the closed list of the
-attribute keys a span, a measure or a log line may carry; it records and sends nothing.
+`porelo-telemetry` is the shared telemetry of Porelo's Java programs, one library. It records spans,
+measures and log lines, sends them to an OpenTelemetry Collector while one answers, and lets only the attribute keys of a
+closed list pass.
 
-**The documentation:** [what the library is, with an example, and how to install it](doc/index.md), and
+**The documentation:** [what the library is, with an example, and how to install it](doc/index.md),
+[each setting and what never leaves](doc/telemetry.md), and
 [the decisions](doc/decisions.md).
 
 ## Building

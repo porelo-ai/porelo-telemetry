@@ -49,6 +49,14 @@
     <properties>
         <!-- The command line 'exec:exec@machines' gives porelo-machines, such as 'jdk'. -->
         <machines.args></machines.args>
+        <!-- The two Porelo libraries whose hooks the library fills. -->
+        <porelo-forge-clients.version>0.1.0-SNAPSHOT</porelo-forge-clients.version>
+        <porelo-contracts.version>0.1.0-SNAPSHOT</porelo-contracts.version>
+        <opentelemetry.version>1.69.1</opentelemetry.version>
+        <!-- Reads in a test what was sent. -->
+        <opentelemetry-proto.version>1.12.0-alpha</opentelemetry-proto.version>
+        <!-- The one those messages were generated with; the fuin BOM pins an older one, which refuses them. -->
+        <protobuf-java.version>4.36.2</protobuf-java.version>
     </properties>
 
     <dependencyManagement>
@@ -63,11 +71,38 @@
                 <scope>import</scope>
             </dependency>
             <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-bom</artifactId>
+                <version>${opentelemetry.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
                 <groupId>org.fuin</groupId>
                 <artifactId>bom</artifactId>
                 <version>${fuin-bom.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.fuin.porelo</groupId>
+                <artifactId>porelo-forge-http</artifactId>
+                <version>${porelo-forge-clients.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.fuin.porelo</groupId>
+                <artifactId>porelo-contracts-http</artifactId>
+                <version>${porelo-contracts.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry.proto</groupId>
+                <artifactId>opentelemetry-proto</artifactId>
+                <version>${opentelemetry-proto.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.protobuf</groupId>
+                <artifactId>protobuf-java</artifactId>
+                <version>${protobuf-java.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -111,13 +146,14 @@
                 <artifactId>spotless-maven-plugin</artifactId>
             </plugin>
 
-            <!-- Every Java part of Porelo may use the library: it is refused a Porelo artifact, so no circle can form. -->
+            <!-- Every Java part of Porelo may use the library, so it is refused every Porelo artifact but the two whose hooks it
+                 fills and what they need, none of which uses the library: no circle can form. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <executions>
                     <execution>
-                        <id>nothing-of-porelo</id>
+                        <id>only-the-hooks-of-porelo</id>
                         <phase>validate</phase>
                         <goals>
                             <goal>enforce</goal>
@@ -128,8 +164,13 @@
                                     <excludes>
                                         <exclude>org.fuin.porelo*</exclude>
                                     </excludes>
+                                    <includes>
+                                        <include>org.fuin.porelo:porelo-forge-http</include>
+                                        <include>org.fuin.porelo:porelo-contracts-http</include>
+                                        <include>org.fuin.porelo:porelo-contracts-base</include>
+                                    </includes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>The telemetry library depends on nothing of Porelo.</message>
+                                    <message>The telemetry library depends on nothing of Porelo but porelo-forge-http and porelo-contracts-http.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

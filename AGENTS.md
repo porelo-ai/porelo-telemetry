@@ -83,7 +83,8 @@ The shared telemetry of Porelo's Java programs, one library: `org.fuin.porelo:po
   configures it; never to a service of its own.
 - **No Java agent and no automatic configuration**: an OpenTelemetry SDK is only ever set up by hand, so the library
   works in a native image, and the Build tests it in one.
-- **It depends on nothing of Porelo**; the root's enforcer rule refuses it.
+- **It depends on `porelo-forge-http` and `porelo-contracts-http` alone of Porelo**, whose hooks it fills and which know
+  nothing of it; the root's enforcer rule refuses every other one but `porelo-contracts-base`, which the second needs.
 - **The library is published to Maven Central under `LGPL-3.0-or-later`**; the root is never published.
 
 ## Work in this repository
