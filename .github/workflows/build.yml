@@ -1,0 +1,245 @@
+# Builds the library on every change to it: compiled, its tests run on the JVM and in a native image, and the shared
+# checks of the root's validate. A push to main publishes it to Maven Central as a snapshot, a tag v<version> as a
+# release; a release depends only on releases. Against porelo-parent as a snapshot while it is developed
+# (-U takes the newest), as the shared rules allow.
+name: Build
+
+on:
+    push:
+        branches: [main]
+        tags: ['v*']
+        # A change to documents alone is checked locally before the hand-over and by the Shared rules check once a day.
+        # Workflows alone build nothing either: an action's move is checked by its pull request, and the next push with
+        # content builds with it.
+        paths-ignore: ['**.md', 'doc/**', 'mkdocs.yml', '.github/**']
+    pull_request:
+        # A workflow-only change is the Workflow check's.
+        paths-ignore: ['.github/**']
+    workflow_dispatch:
+        inputs:
+            # On main only: the publish alone, built without a test; elsewhere it changes nothing.
+            publish_only:
+                description: Publish a snapshot from main without any tests
+                type: boolean
+                default: false
+
+permissions:
+    contents: read
+
+# Main publishes, and a publish cut off halfway leaves a snapshot half sent: there a run waits.
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+    build:
+        name: Build and test
+        # Pinned, not ubuntu-latest.
+        runs-on: ubuntu-24.04
+        # The build and the native test take a few minutes, a fetch may be tried again for 15 and the read-back of a
+        # publish for 25; a slow runner must end, not run for GitHub's six hours.
+        timeout-minutes: 60
+        env:
+            PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
+        steps:
+            # Every commit, so the pushed range can be read.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+
+            - name: The pinned GraalVM
+              id: pinned-jdk
+              uses: ./.github/actions/pinned-jdk
+
+            # validate runs check-actions, check-shared, check-citations, check-readmes, check-doc-site and
+            # check-fetches, and refuses a dependency on anything of Porelo.
+            - name: Build, unit tests and the shared checks
+              if: env.PUBLISH_ONLY != 'true'
+              run: ./mvnw -B -U -s settings.xml verify
+
+            # In an image that has no metadata but the module's own.
+            - name: The library in a native image
+              if: env.PUBLISH_ONLY != 'true'
+              run: ./mvnw -B -s settings.xml -pl telemetry -am -Pnative -Dtest=AttributeKeysTest -Dsurefire.failIfNoSpecifiedTests=false test
+
+            # A direct push to main never meets the pull request's check, so the push's own range is read here, by the
+            # rule this commit carries. A tag checks the commit it names alone, a first commit too. The push that creates main names no start (all
+            # zeros), so main's whole history is read. Another new branch or a branch pushed over has no start this checkout
+            # holds, so its range starts at main; main itself cannot be pushed over.
+            - name: The pushed commits' messages
+              if: github.event_name == 'push'
+              env:
+                  PUSH_BEFORE: ${{ github.event.before }}
+              run: |
+                  set -eu
+                  case "$PUSH_BEFORE" in
+                      '') echo "::error::the push names no commit it started from"; exit 1 ;;
+                  esac
+                  range="$PUSH_BEFORE..$GITHUB_SHA"
+                  if [ "$GITHUB_REF_TYPE" = tag ]; then
+                      range="$GITHUB_SHA^!"
+                  elif [ "$GITHUB_REF" = refs/heads/main ] && [ -z "${PUSH_BEFORE//0/}" ]; then
+                      range="$GITHUB_SHA"
+                  elif ! git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+                      if [ "$GITHUB_REF" = refs/heads/main ]; then
+                          echo "::error::main moved from $PUSH_BEFORE, a commit this checkout does not hold"
+                          exit 1
+                      fi
+                      range="origin/main..$GITHUB_SHA"
+                  fi
+                  ./mvnw -B -s settings.xml -N exec:exec@release -Drelease.args="check-commits $range"
+
+            # A release is refused unless the tag is exactly 'v' plus the version it carries, and that is no snapshot.
+            - name: The tag names this commit's release
+              if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+              run: |
+                  set -eu
+                  VERSION="$(sed -n 's|^    <version>\(.*\)</version>$|\1|p' pom.xml | head -1)"
+                  [ -n "$VERSION" ] || { echo "::error::no version in pom.xml"; exit 1; }
+                  [ "$GITHUB_REF_NAME" = "v$VERSION" ] \
+                      || { echo "::error::the tag $GITHUB_REF_NAME is not v$VERSION, the version this commit carries"; exit 1; }
+                  case "$VERSION" in
+                      *-SNAPSHOT) echo "::error::$VERSION is a snapshot; a release carries its own version"; exit 1 ;;
+                  esac
+
+            # Every -SNAPSHOT in the effective pom - dependencies, the imported BOMs, plugins and their dependencies such as
+            # porelo-release, inactive profiles too - refuses the tag.
+            - name: A release depends only on releases
+              if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+              run: |
+                  ./mvnw -B -s settings.xml help:effective-pom -Doutput=target/effective-pom.xml
+                  ./mvnw -B -s settings.xml -N exec:exec@check-releases
+
+            # Main publishes a snapshot, so the other repositories build against it without a checkout of this one; a
+            # version on main that is no snapshot would publish a release from a branch. A start by hand on main
+            # publishes too, since a push of workflows alone starts no Build.
+            - name: Main carries a snapshot
+              if: >-
+                  (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+                  && github.ref == 'refs/heads/main'
+              run: |
+                  set -eu
+                  VERSION="$(sed -n 's|^    <version>\(.*\)</version>$|\1|p' pom.xml | head -1)"
+                  [ -n "$VERSION" ] || { echo "::error::no version in pom.xml"; exit 1; }
+                  case "$VERSION" in
+                      *-SNAPSHOT) ;;
+                      *) echo "::error::$VERSION on main would publish a release as a snapshot"; exit 1 ;;
+                  esac
+
+            # Signed with the key from the environment by Bouncy Castle, so no key is imported into the runner's
+            # keyring. The tests run again: this Maven resolves the snapshots it builds against anew, and publishes only
+            # what passed with them. A publish alone, started by hand on main, skips them and resolves the snapshots
+            # anew here. Only a release uploads the sources and javadoc jars, which Central requires of it; a snapshot goes
+            # without them, to keep the uploads down. Every Build's verify still builds the javadoc, so a fault shows
+            # before a tag.
+            - name: Publish the library to Central
+              if: >-
+                  (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+                  || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+                  && github.ref == 'refs/heads/main')
+              env:
+                  OSS_SONATYPE_USERNAME: ${{ secrets.OSS_SONATYPE_USERNAME }}
+                  OSS_SONATYPE_TOKEN: ${{ secrets.OSS_SONATYPE_TOKEN }}
+                  MAVEN_GPG_KEY: ${{ secrets.OSS_SONATYPE_GPG_PRIVATE_KEY }}
+                  MAVEN_GPG_PASSPHRASE: ${{ secrets.OSS_SONATYPE_GPG_PASSPHRASE }}
+              run: |
+                  set -euo pipefail
+                  skip=
+                  [ "$PUBLISH_ONLY" != true ] || skip="-U -DskipTests"
+                  case "$GITHUB_REF" in
+                      refs/tags/v*) without= ;;
+                      refs/heads/main) without="-Dmaven.source.skip=true -Dmaven.javadoc.skip=true" ;;
+                      *) echo "::error::$GITHUB_REF is neither a release tag nor main"; exit 1 ;;
+                  esac
+                  ./mvnw -B -s settings.xml -Pcentral-sonatype-release -Dgpg.signer=bc $skip $without clean deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+
+            # Central's snapshot index may lag the upload, so only an exact readback confirms publication.
+            - name: Read back the published snapshots
+              # Ten attempts for each published module, and no more, so its own error names what is missing.
+              timeout-minutes: 25
+              if: >-
+                  (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+                  && github.ref == 'refs/heads/main'
+              run: |
+                  set -euo pipefail
+                  deploy_log="$RUNNER_TEMP/deploy.log"
+                  [ -f "$deploy_log" ] || { echo "::error::deploy log $deploy_log is missing"; exit 1; }
+                  uploaded=()
+                  upload_pattern='Uploaded to [^[:space:]]+: https://central\.sonatype\.com/repository/maven-snapshots/([A-Za-z0-9_./-]+)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)-SNAPSHOT/([^[:space:]]+)\.jar([[:space:]]|$)'
+                  while IFS= read -r line || [ -n "$line" ]; do
+                      [[ "$line" =~ $upload_pattern ]] || continue
+                      group="${BASH_REMATCH[1]//\//.}"
+                      artifact="${BASH_REMATCH[2]}"
+                      base="${BASH_REMATCH[3]}"
+                      file="${BASH_REMATCH[4]}"
+                      prefix="$artifact-$base-"
+                      [[ "$file" == "$prefix"* ]] || continue
+                      timestamp="${file#"$prefix"}"
+                      [[ "$timestamp" =~ ^[0-9]{8}\.[0-9]{6}-[0-9]+$ ]] || continue
+                      uploaded+=("$group:$artifact:$base-$timestamp")
+                  done <"$deploy_log"
+                  [ "${#uploaded[@]}" -gt 0 ] || { echo "::error::no uploaded main snapshot jars found in $deploy_log"; exit 1; }
+                  # Every module that opts into publishing must have uploaded its jar, so a skipped one is not missed.
+                  expected=0
+                  while IFS= read -r pom; do
+                      artifact=$(sed -n 's|^    <artifactId>\(.*\)</artifactId>$|\1|p' "$pom" | head -n 1)
+                      [ -n "$artifact" ] || { echo "::error::$pom names no artifactId of its own"; exit 1; }
+                      expected=$((expected + 1))
+                      [[ " ${uploaded[*]} " == *":$artifact:"* ]] \
+                          || { echo "::error::$artifact publishes, but $deploy_log shows no upload of its jar"; exit 1; }
+                  done < <(git ls-files -- '*pom.xml' | xargs grep -l '<skipPublishing>false</skipPublishing>')
+                  [ "$expected" -gt 0 ] || { echo "::error::no module opts into publishing"; exit 1; }
+                  # Empty at the start, so only the snapshot repository can answer; each version is asked for exactly.
+                  readback_repo=$(mktemp -d "$RUNNER_TEMP/readback-repo.XXXXXX")
+                  readback_log="$readback_repo.log"
+                  for gav in "${uploaded[@]}"; do
+                      attempt=1
+                      while :; do
+                          if ./mvnw -B -q -U -s settings.xml -N dependency:get -Dartifact="$gav" -Dtransitive=false \
+                              -Dmaven.repo.local="$readback_repo" >"$readback_log" 2>&1; then
+                              echo "Read back $gav"
+                              break
+                          fi
+                          if [ "$attempt" -eq 10 ]; then
+                              echo "::error::could not read back $gav after $attempt attempts; last Maven output:"
+                              tail -n 20 "$readback_log" | while IFS= read -r line || [ -n "$line" ]; do
+                                  printf '::error::%s\n' "$line"
+                              done
+                              exit 1
+                          fi
+                          sleep 30
+                          attempt=$((attempt + 1))
+                      done
+                  done
+
+            # Resolved before the token is set, so nothing Maven runs sees it.
+            - name: The tool that writes the second copies
+              if: >-
+                  env.PUBLISH_ONLY != 'true'
+                  && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+                  && github.ref == 'refs/heads/main'
+              run: |
+                  ./mvnw -B -q -U -s settings.xml -N -Pci-tools dependency:build-classpath \
+                      -Dmdep.outputFile="$RUNNER_TEMP/ci-tools.classpath"
+
+            # Every pinned file and image of downloads.yml, by digest; what is there already is left.
+            - name: The second copies of what is pinned
+              if: >-
+                  env.PUBLISH_ONLY != 'true'
+                  && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+                  && github.ref == 'refs/heads/main'
+              env:
+                  JF_URL: ${{ vars.JF_URL }}
+                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+              run: |
+                  set -eu
+                  [ -n "${JF_URL:-}" ] || { echo "::error::variable JF_URL is not set"; exit 1; }
+                  [ -n "${JF_ACCESS_TOKEN:+set}" ] || { echo "::error::secret JF_ACCESS_TOKEN is not set"; exit 1; }
+                  java -cp "$(cat "$RUNNER_TEMP/ci-tools.classpath")" org.fuin.porelo.release.Main pinned-mirror
+
+            # Even after a failure, so what the job fetched is not asked of Central again.
+            - if: always()
+              uses: ./.github/actions/maven-cache-save
+              with:
+                  key: ${{ steps.pinned-jdk.outputs.maven-cache-key }}

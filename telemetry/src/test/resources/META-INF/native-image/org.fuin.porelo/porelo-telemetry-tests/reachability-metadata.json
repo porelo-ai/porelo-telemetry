@@ -1,0 +1,7 @@
+{
+  "resources": [
+    {
+      "glob": "org/fuin/porelo/telemetry/attribute-keys.txt"
+    }
+  ]
+}

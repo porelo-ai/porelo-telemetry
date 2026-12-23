@@ -1,24 +1,25 @@
 # porelo-telemetry
 
-The shared telemetry of Porelo's Java services: one library, `org.fuin.porelo:porelo-telemetry`, that every Java part
-of Porelo uses to record its traces, metrics and logs over OpenTelemetry (W3C trace context, OTLP).
+<img src="doc/images/crazy-chicken.svg" width="350" alt="Crazy chicken - just hatched">
 
-## What it is for
+> **Crazy chicken - just hatched.** Interfaces, formats and even the purpose may change any day. Use it only to try ideas, never to build on.
 
-- **One copy for every Java service of Porelo**, so a call that crosses several of them is one trace, its durations
-  and errors are measured alike, and each log line carries the trace and span it belongs to.
-- **Sent only to a collector**, an OpenTelemetry Collector on the same machine by default (`http://127.0.0.1:4318`),
-  or the endpoint a person configures; never to a service of its own.
-- **Never a secret or a request's content**: no token, no request or answer body, no prompt, no command argument and
-  no full URL leaves the process.
-- **No Java agent and no automatic configuration**: the SDK is set up by hand, so it works in a native image.
+`porelo-telemetry` is the shared telemetry of Porelo's Java programs, one library. It holds the closed list of the
+attribute keys a span, a measure or a log line may carry; it records and sends nothing.
 
-## State
+**The documentation:** [what the library is, with an example, and how to install it](doc/index.md), and
+[the decisions](doc/decisions.md).
 
-Nothing is built yet. porelo-ai/porelo-telemetry#1 and porelo-ai/porelo-telemetry#2 build it: this repository's Build, release and shared
-rules, and the library itself.
+## Building
 
-## Who keeps it
+The library is one module, [telemetry](telemetry/README.md). It needs JDK 25:
 
-The Porelo project keeps this repository; its issues are in this repository's GitHub Issues, on the Porelo project's
-board.
+```
+./mvnw -B -s settings.xml verify
+```
+
+How a change is proposed is in [CONTRIBUTING](CONTRIBUTING.md).
+
+## License
+
+LGPL-3.0-or-later, see [LICENSE](LICENSE).
