@@ -88,6 +88,18 @@ public interface Telemetry extends AutoCloseable {
     }
 
     /**
+     * Checks an address a program was given for a collector, by the rule the settings follow.
+     *
+     * @param text The address.
+     * @return The address, or {@code null} when it is no {@code http} or {@code https} address, or
+     *     has a user, a query or a fragment; such a one may hold a secret and is not to be
+     *     repeated.
+     */
+    static @Nullable URI address(String text) {
+        return Settings.address(text.strip());
+    }
+
+    /**
      * Gives a telemetry that records nothing and prints its log lines to standard error.
      *
      * @return The telemetry.

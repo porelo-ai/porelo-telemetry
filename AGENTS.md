@@ -76,7 +76,8 @@ into a shared skill or this block, one that concerns only this machine into `.AG
 The shared telemetry of Porelo's Java programs, one library: `org.fuin.porelo:porelo-telemetry`.
 
 - **One copy for Porelo's Java programs**, so the keys on a span, a measure and a log line are the same in each.
-- **Only a key of the closed list may be carried**; the list and its copy in the test resources change together.
+- **Only a key of a closed list may be carried**, one list for what the library records and one for each signal of the
+  records a program sends; a list and its copy in the test resources change together.
 - **Never a secret or a request's content**: no token, no request or answer body, no prompt, no command argument and no
   full URL leaves the process.
 - **What is recorded may be sent only to an OpenTelemetry Collector**, on the same machine or where a person

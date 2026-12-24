@@ -1,0 +1,2 @@
+title: Send named log records, finished spans and totals to an OpenTelemetry Collector and tell for each batch whether it was taken, taken in part, not taken or refused.
+type: added

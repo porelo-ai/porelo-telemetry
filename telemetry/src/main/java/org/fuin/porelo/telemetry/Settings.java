@@ -41,7 +41,7 @@ record Settings(boolean off, boolean on, @Nullable URI collector) {
     }
 
     /** Refuses an address with a user, a query or a fragment, which may hold a secret. */
-    private static @Nullable URI address(final String text) {
+    static @Nullable URI address(final String text) {
         final URI uri;
         try {
             uri = new URI(text.replaceAll("/+$", ""));

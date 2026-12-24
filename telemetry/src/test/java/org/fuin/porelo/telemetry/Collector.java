@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -22,11 +23,16 @@ final class Collector implements AutoCloseable {
 
     record Request(String path, String headers, byte[] body) {}
 
+    /** What it answers to every request. */
+    record Reply(int status, Map<String, String> headers, byte[] body) {}
+
     private final HttpServer server;
 
     private final ExecutorService threads = Executors.newCachedThreadPool();
 
     private final List<Request> requests = new CopyOnWriteArrayList<>();
+
+    private volatile Reply reply = new Reply(200, Map.of(), new byte[0]);
 
     Collector() {
         this(0);
@@ -49,7 +55,11 @@ final class Collector implements AutoCloseable {
                                     exchange.getRequestURI().toString(),
                                     exchange.getRequestHeaders().entrySet().toString(),
                                     exchange.getRequestBody().readAllBytes()));
-                    exchange.sendResponseHeaders(200, -1);
+                    final Reply now = reply;
+                    now.headers().forEach(exchange.getResponseHeaders()::set);
+                    exchange.sendResponseHeaders(
+                            now.status(), now.body().length == 0 ? -1 : now.body().length);
+                    exchange.getResponseBody().write(now.body());
                     exchange.close();
                 });
         server.start();
@@ -72,6 +82,14 @@ final class Collector implements AutoCloseable {
     static void sent(final Telemetry telemetry) {
         assertThat(telemetry).as("telemetry that records").isInstanceOf(Recording.class);
         ((Recording) telemetry).flush(Duration.ofSeconds(10));
+    }
+
+    void answers(final int status, final Map<String, String> headers, final byte[] body) {
+        reply = new Reply(status, headers, body);
+    }
+
+    URI address() {
+        return URI.create(environment().get(Settings.ENDPOINT));
     }
 
     Map<String, String> environment() {

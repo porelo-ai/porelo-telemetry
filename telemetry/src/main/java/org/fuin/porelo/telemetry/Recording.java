@@ -53,7 +53,7 @@ final class Recording implements Telemetry {
     /** How long a collector that did not answer is left alone. */
     static final Duration AGAIN = Duration.ofSeconds(60);
 
-    private static final String SCOPE = "porelo-telemetry";
+    static final String SCOPE = "porelo-telemetry";
 
     /** The SDK prints each failed send with its stack; kept here, or its level is lost. */
     private static final Logger LIBRARY = Logger.getLogger("io.opentelemetry");

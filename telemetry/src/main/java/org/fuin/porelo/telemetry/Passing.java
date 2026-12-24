@@ -3,6 +3,7 @@ package org.fuin.porelo.telemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -68,11 +69,16 @@ final class Passing {
                         });
     }
 
+    /** The attributes under the keys of a closed list. */
+    static Attributes listed(final Set<String> keys, final Map<String, ?> given) {
+        final AttributesBuilder kept = Attributes.builder();
+        given.forEach((key, value) -> keep(kept, keys, key, value));
+        return kept.build();
+    }
+
     /** The attributes of a span's event. */
     static Attributes attributes(final Map<String, ?> given) {
-        final AttributesBuilder kept = Attributes.builder();
-        given.forEach((key, value) -> keep(kept, key, value));
-        return kept.build();
+        return listed(AttributeKeys.ALL, given);
     }
 
     /** The attributes of a measure. */
@@ -81,14 +87,18 @@ final class Passing {
         given.forEach(
                 (key, value) -> {
                     if (!TASK.equals(key)) {
-                        keep(kept, key, value);
+                        keep(kept, AttributeKeys.ALL, key, value);
                     }
                 });
         return kept.build();
     }
 
-    private static void keep(final AttributesBuilder kept, final String key, final Object value) {
-        if (!key(key)) {
+    private static void keep(
+            final AttributesBuilder kept,
+            final Set<String> keys,
+            final String key,
+            final Object value) {
+        if (!keys.contains(key)) {
             return;
         }
         switch (value) {

@@ -51,7 +51,8 @@ which is `ok` or the error's name. An answer that is an error of the contract co
 
 ## What never leaves
 
-- **Every attribute key outside the closed list `AttributeKeys`** is dropped without a word, and so is a value that is
+- **Every attribute key outside the closed list `AttributeKeys`** on what the library records of itself (the
+  [named records](#sending-named-records) have lists of their own) is dropped without a word, and so is a value that is
   neither a text nor a whole number.
 - **`porelo.task` on a measure** is dropped; it stands on spans alone.
 - **A full address**: of one written with its scheme, as `scheme://...`, only the scheme, host and port are left, in
@@ -66,6 +67,58 @@ which is `ok` or the error's name. An answer that is an error of the contract co
 
 The library cannot recognize a secret in a permitted value, in a span's name or in a line the program calls its own.
 A program gives fixed words there.
+
+## Sending named records
+
+`RecordSender` sends log records, finished spans and totals a program hands in, and tells what the collector did with
+each batch. It is apart from `Telemetry`: it reads no setting, has key lists of its own and changes nothing of what a
+program records of itself.
+
+```java
+URI collector = Telemetry.address("https://collector.example.org:4318"); // null when it is refused
+RecordSender sender = new RecordSender(collector, "example", "1.0", "instance-1");
+SendAnswer answer =
+        sender.logs(
+                List.of(
+                        new RecordSender.LogRecord(
+                                Instant.now(), "run-ended", null, Map.of("porelo.run.outcome", "done"))),
+                Duration.ofSeconds(5));
+```
+
+- `logs`, `spans` and `totals` each send one batch of one signal and take no longer than the time given. Nothing is
+  queued or sent again, nobody asks beforehand whether a collector answers, and no connection or thread stays open.
+- The ids and times are the caller's, so the same span sent twice is the same bytes. A total goes out as a sum that only
+  grows, counted from the start given; the time it holds for is the time of sending.
+- An address follows the rule of the settings: `http` or `https`, without a user, a query or a fragment.
+- An id that is none, a total below zero, or one name with two units in a batch is refused with an
+  `IllegalArgumentException`.
+
+| Answer | When | May the batch be sent again |
+|---|---|---|
+| `Taken` | a status from 200 to 299 | no |
+| `TakenInPart` | the same, and the answer names how many were refused | no |
+| `NotTaken` | no connection, no answer in time, or 429, 502, 503 or 504; it holds the status, 0 without an answer, the collector's own message or what stood in the way, and the wait a 429 or 503 asks for in `Retry-After` | yes |
+| `Refused` | any other status, a redirect too; it holds the status and the collector's own message | that depends on the status |
+
+- A message is read from the first 64 KiB of the answer, freed of control characters, left with only the scheme, host
+  and port of an address, and cut to 500 characters.
+- Once the status and the headers are there, they decide, even if the body hangs, breaks off or the time ends; the
+  message and the number refused are then taken from the part read.
+- With no time left nothing is sent, and the answer is `NotTaken`.
+- A good answer whose body cannot be read counts as `Taken`, since a batch answered so must not be sent again.
+- A request the collector took but whose status was lost is `NotTaken`, so sending it again can double it.
+
+`RecordKeys` holds the closed lists, and what is outside them is dropped without a word:
+
+| Signal | Keys |
+|---|---|
+| Log records | `porelo.task.id`, `porelo.run.id`, `porelo.record.sequence`, `porelo.record.kind`, `porelo.project`, `process.exit.code`, `porelo.run.outcome`, `porelo.run.duration_seconds`, `porelo.run.requests`, `porelo.run.tool_calls`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` |
+| Spans | `porelo.task.id`, `porelo.run.id`, `porelo.record.sequence`, `porelo.project`, `porelo.run.outcome`, `process.exit.code` |
+| Totals | `porelo.project`, `porelo.run.outcome`, `gen_ai.token.type` |
+
+A total is named `porelo.task.runs`, `porelo.task.run.time`, `porelo.task.requests`, `porelo.task.tool_calls` or
+`porelo.task.tokens`; one of another name is dropped whole. A value is a text or a whole number, and any other is
+dropped. A batch of which nothing is left is not sent and counts as `Taken`.
 
 ## The end
 

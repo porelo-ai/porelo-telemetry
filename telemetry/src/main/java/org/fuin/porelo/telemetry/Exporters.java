@@ -1,6 +1,7 @@
 package org.fuin.porelo.telemetry;
 
 import io.opentelemetry.api.metrics.MeterProvider;
+import io.opentelemetry.common.ComponentLoader;
 import io.opentelemetry.exporter.otlp.http.logs.OtlpHttpLogRecordExporter;
 import io.opentelemetry.exporter.otlp.http.metrics.OtlpHttpMetricExporter;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
@@ -32,6 +33,21 @@ record Exporters(SpanExporter spans, MetricExporter measures, LogRecordExporter 
 
     /** Sends to a collector over OTLP, HTTP with protobuf. */
     static Exporters otlp(final URI collector, final AggregationTemporalitySelector temporality) {
+        return otlp(
+                collector,
+                temporality,
+                ComponentLoader.forClassLoader(OtlpHttpSpanExporter.class.getClassLoader()));
+    }
+
+    /**
+     * The same, with another HTTP sender below the exporters.
+     *
+     * @param senders Gives the sender.
+     */
+    static Exporters otlp(
+            final URI collector,
+            final AggregationTemporalitySelector temporality,
+            final ComponentLoader senders) {
         // A proxy named by a system property would be sent what is meant for the collector.
         final ProxyOptions direct = ProxyOptions.create(HttpClient.Builder.NO_PROXY);
         return new Exporters(
@@ -42,6 +58,7 @@ record Exporters(SpanExporter spans, MetricExporter measures, LogRecordExporter 
                         .setRetryPolicy(null)
                         .setProxy(direct)
                         .setMeterProvider(MeterProvider.noop())
+                        .setComponentLoader(senders)
                         .build(),
                 OtlpHttpMetricExporter.builder()
                         .setEndpoint(collector + "/v1/metrics")
@@ -50,6 +67,7 @@ record Exporters(SpanExporter spans, MetricExporter measures, LogRecordExporter 
                         .setRetryPolicy(null)
                         .setProxyOptions(direct)
                         .setMeterProvider(MeterProvider.noop())
+                        .setComponentLoader(senders)
                         .setAggregationTemporalitySelector(temporality)
                         .build(),
                 OtlpHttpLogRecordExporter.builder()
@@ -59,6 +77,7 @@ record Exporters(SpanExporter spans, MetricExporter measures, LogRecordExporter 
                         .setRetryPolicy(null)
                         .setProxyOptions(direct)
                         .setMeterProvider(MeterProvider.noop())
+                        .setComponentLoader(senders)
                         .build());
     }
 
